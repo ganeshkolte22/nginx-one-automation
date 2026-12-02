@@ -1,0 +1,19 @@
+##Pushed through github action##################
+server {
+    listen       8080;
+    server_name  app1.gkolte.test;
+    default_type text/plain;
+
+    # Matches /india and /india/..., but not /indiana
+    location ~ ^/india(/|$) {
+        return 200 "India page | host=$host uri=$uri\n";
+    }
+
+    location ~ ^/china(/|$) {
+        return 200 "China page | host=$host uri=$uri\n";
+    }
+
+    location / {
+        return 404 "No route on app1 | uri=$uri\n";
+    }
+}
