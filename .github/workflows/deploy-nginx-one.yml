@@ -1,0 +1,70 @@
+name: Publish NGINX configuration to NGINX One
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: nginx-one-test
+    concurrency:
+      group: nginx-one-test-publish
+      cancel-in-progress: false
+
+    env:
+      NGINX_ONE_API_TOKEN: ${{ secrets.NGINX_ONE_API_TOKEN }}
+      NGINX_ONE_TENANT: ${{ vars.NGINX_ONE_TENANT }}
+      NGINX_ONE_NAMESPACE: ${{ vars.NGINX_ONE_NAMESPACE }}
+      NGINX_ONE_GROUP_ID: ${{ vars.NGINX_ONE_GROUP_ID }}
+
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build API payload
+        run: python3 scripts/build-nginx-one-payload.py > config.json
+
+      - name: Publish configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${NGINX_ONE_API_TOKEN:?Missing API token}"
+          : "${NGINX_ONE_TENANT:?Missing tenant}"
+          : "${NGINX_ONE_NAMESPACE:?Missing namespace}"
+          : "${NGINX_ONE_GROUP_ID:?Missing config sync group ID}"
+
+          base="https://${NGINX_ONE_TENANT}.console.ves.volterra.io/api/nginx/one/namespaces/${NGINX_ONE_NAMESPACE}"
+          group="${base}/config-sync-groups/${NGINX_ONE_GROUP_ID}"
+
+          status=$(curl --silent --show-error \
+            --connect-timeout 10 --max-time 60 \
+            --output publish-response.json --write-out '%{http_code}' \
+            --request PUT \
+            --header "Authorization: APIToken ${NGINX_ONE_API_TOKEN}" \
+            --header "Content-Type: application/json" \
+            --data-binary @config.json \
+            "${group}/config")
+
+          {
+            printf 'Git commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'Target: `%s / %s / %s`\n\n' \
+              "$NGINX_ONE_TENANT" "$NGINX_ONE_NAMESPACE" "$NGINX_ONE_GROUP_ID"
+            printf 'Publish API response: HTTP `%s`\n\n' "$status"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          case "$status" in
+            200|202)
+              printf '%s\n' \
+                'API accepted or stored the configuration. Verify publication and instance sync before marking it deployed.' \
+                >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              printf 'Publish failed with HTTP %s\n' "$status" >&2
+              exit 1
+              ;;
+          esac
