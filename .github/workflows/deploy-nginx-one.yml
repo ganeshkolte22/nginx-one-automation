@@ -1,12 +1,6 @@
 name: Publish NGINX configuration to NGINX One
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "nginx/**"
-      - "scripts/build-nginx-one-payload.py"
-      - ".github/workflows/deploy-nginx-one.yml"
   workflow_dispatch:
 
 permissions:
